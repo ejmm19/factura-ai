@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import Anthropic from "@anthropic-ai/sdk";
+import { PLANS } from "@/lib/stripe";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -34,6 +35,24 @@ export async function POST(req: NextRequest) {
 
   if (!file) {
     return NextResponse.json({ error: "Archivo requerido" }, { status: 400 });
+  }
+
+  // Plan gating: free tier = 5 invoices/month
+  const subscription = await prisma.subscription.findUnique({ where: { userId: session.user.id } });
+  const isPro = subscription?.status === "ACTIVE";
+  if (!isPro) {
+    const startOfMonth = new Date();
+    startOfMonth.setDate(1);
+    startOfMonth.setHours(0, 0, 0, 0);
+    const monthCount = await prisma.invoice.count({
+      where: { userId: session.user.id, createdAt: { gte: startOfMonth } },
+    });
+    if (monthCount >= PLANS.FREE.invoicesPerMonth) {
+      return NextResponse.json(
+        { error: "Has alcanzado el límite de 5 facturas/mes del plan gratuito. Actualiza a Pro para continuar.", limitReached: true },
+        { status: 403 }
+      );
+    }
   }
 
   const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
