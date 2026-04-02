@@ -60,7 +60,7 @@ export default function PricingPage() {
               <h2 className="text-lg font-semibold">Pro</h2>
               <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full">Recomendado</span>
             </div>
-            <p className="text-3xl font-bold mb-1">$49</p>
+            <p className="text-3xl font-bold mb-1">$29</p>
             <p className="text-sm text-blue-200 mb-6">USD / mes</p>
             <ul className="space-y-2 text-sm text-blue-100 mb-8">
               <li>✓ Facturas ilimitadas</li>

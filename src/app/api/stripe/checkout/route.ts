@@ -10,9 +10,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  const origin = req.headers.get("origin") ?? process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  const origin = req.headers.get("origin") ?? process.env.NEXTAUTH_URL;
+  if (!origin) {
+    return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  }
 
-  let subscription = await prisma.subscription.findUnique({
+  const subscription = await prisma.subscription.findUnique({
     where: { userId: session.user.id },
   });
 
@@ -24,16 +27,11 @@ export async function POST(req: NextRequest) {
     });
     customerId = customer.id;
 
-    if (subscription) {
-      await prisma.subscription.update({
-        where: { userId: session.user.id },
-        data: { stripeCustomerId: customerId },
-      });
-    } else {
-      await prisma.subscription.create({
-        data: { userId: session.user.id, stripeCustomerId: customerId },
-      });
-    }
+    await prisma.subscription.upsert({
+      where: { userId: session.user.id },
+      update: { stripeCustomerId: customerId },
+      create: { userId: session.user.id, stripeCustomerId: customerId },
+    });
   }
 
   const checkoutSession = await stripe.checkout.sessions.create({

@@ -43,6 +43,20 @@ export async function POST(req: NextRequest) {
     case "customer.subscription.deleted":
       await handleSubscriptionUpsert(event.data.object as Stripe.Subscription);
       break;
+    case "invoice.payment_failed": {
+      const invoice = event.data.object as Stripe.Invoice;
+      const customerId = invoice.customer as string;
+      const subscription = await prisma.subscription.findFirst({
+        where: { stripeCustomerId: customerId },
+      });
+      if (subscription) {
+        await prisma.subscription.update({
+          where: { userId: subscription.userId },
+          data: { status: "PAST_DUE" },
+        });
+      }
+      break;
+    }
   }
 
   return NextResponse.json({ received: true });

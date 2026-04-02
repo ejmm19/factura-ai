@@ -68,6 +68,7 @@ model Invoice {
   fileName    String
   fileUrl     String
   fileType    String        // pdf, jpg, png
+  fileHash    String?       // SHA-256 of file contents for duplicate detection
   status      InvoiceStatus @default(PENDING)
 
   // Extracted data

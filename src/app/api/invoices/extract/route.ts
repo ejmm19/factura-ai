@@ -4,6 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import Anthropic from "@anthropic-ai/sdk";
 import { PLANS } from "@/lib/stripe";
+import crypto from "crypto";
+import { rateLimit } from "@/lib/ratelimit";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -30,6 +32,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
+  // Rate limit: 10 extractions per minute per user
+  if (!rateLimit(session.user.id, 10, 60_000)) {
+    return NextResponse.json({ error: "Demasiadas solicitudes. Intenta de nuevo en un momento." }, { status: 429 });
+  }
+
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
 
@@ -37,13 +44,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Archivo requerido" }, { status: 400 });
   }
 
-  // Plan gating: free tier = 5 invoices/month
+  // Plan gating: free tier = 5 invoices/month; pro must have a valid (non-expired) subscription
   const subscription = await prisma.subscription.findUnique({ where: { userId: session.user.id } });
-  const isPro = subscription?.status === "ACTIVE";
+  const isPro =
+    subscription?.status === "ACTIVE" &&
+    subscription?.currentPeriodEnd != null &&
+    subscription.currentPeriodEnd > new Date();
   if (!isPro) {
-    const startOfMonth = new Date();
-    startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
+    const now = new Date();
+    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const monthCount = await prisma.invoice.count({
       where: { userId: session.user.id, createdAt: { gte: startOfMonth } },
     });
@@ -67,6 +76,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Archivo demasiado grande (máx 4MB)" }, { status: 400 });
   }
 
+  // Read bytes early so we can compute hash and reuse for AI call
+  const bytes = await file.arrayBuffer();
+  const fileHash = crypto.createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+
+  // Duplicate file check: same file already uploaded by this user
+  const duplicate = await prisma.invoice.findFirst({
+    where: { userId: session.user.id, fileHash },
+  });
+  if (duplicate) {
+    return NextResponse.json(
+      { error: "Esta factura ya fue subida anteriormente.", duplicateId: duplicate.id },
+      { status: 409 }
+    );
+  }
+
   const isPdf = file.type === "application/pdf";
   const fileType = isPdf ? "pdf" : file.type.split("/")[1];
 
@@ -76,12 +100,12 @@ export async function POST(req: NextRequest) {
       fileName: file.name,
       fileUrl: "",
       fileType,
+      fileHash,
       status: "PROCESSING",
     },
   });
 
   try {
-    const bytes = await file.arrayBuffer();
     const base64 = Buffer.from(bytes).toString("base64");
 
     type ContentBlock =
@@ -118,7 +142,13 @@ export async function POST(req: NextRequest) {
 
     // Strip markdown code fences if present
     const jsonText = rawText.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "").trim();
-    const extracted = JSON.parse(jsonText);
+    let extracted: Record<string, unknown>;
+    try {
+      extracted = JSON.parse(jsonText);
+    } catch {
+      await prisma.invoice.update({ where: { id: invoice.id }, data: { status: "FAILED" } });
+      return NextResponse.json({ error: "No se pudo parsear la respuesta de IA" }, { status: 500 });
+    }
 
     const updated = await prisma.invoice.update({
       where: { id: invoice.id },
@@ -126,7 +156,7 @@ export async function POST(req: NextRequest) {
         status: "DONE",
         issuer: extracted.issuer ?? null,
         taxId: extracted.taxId ?? null,
-        date: extracted.date ? new Date(extracted.date) : null,
+        date: extracted.date ? new Date(extracted.date as string) : null,
         total: extracted.total != null ? String(extracted.total) : null,
         tax: extracted.tax != null ? String(extracted.tax) : null,
         subtotal: extracted.subtotal != null ? String(extracted.subtotal) : null,
