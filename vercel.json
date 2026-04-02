@@ -1,0 +1,9 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "npm run build",
+  "functions": {
+    "src/app/api/invoices/extract/route.ts": {
+      "maxDuration": 30
+    }
+  }
+}

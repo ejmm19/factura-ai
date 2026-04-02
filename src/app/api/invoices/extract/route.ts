@@ -63,8 +63,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (file.size > 20 * 1024 * 1024) {
-    return NextResponse.json({ error: "Archivo demasiado grande (máx 20MB)" }, { status: 400 });
+  if (file.size > 4 * 1024 * 1024) {
+    return NextResponse.json({ error: "Archivo demasiado grande (máx 4MB)" }, { status: 400 });
   }
 
   const isPdf = file.type === "application/pdf";

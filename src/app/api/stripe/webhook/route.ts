@@ -3,8 +3,6 @@ import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 import Stripe from "stripe";
 
-export const config = { api: { bodyParser: false } };
-
 async function handleSubscriptionUpsert(sub: Stripe.Subscription) {
   const customerId = sub.customer as string;
   const subscription = await prisma.subscription.findFirst({
