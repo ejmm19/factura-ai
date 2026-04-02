@@ -37,6 +37,7 @@ export default function InvoiceDetailPage() {
   const [edits, setEdits] = useState<Partial<InvoiceData>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     fetch(`/api/invoices/${id}`)
@@ -59,12 +60,18 @@ export default function InvoiceDetailPage() {
 
   async function handleSave() {
     setSaving(true);
-    await fetch(`/api/invoices/${id}`, {
+    setSaveError("");
+    const res = await fetch(`/api/invoices/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(edits),
     });
     setSaving(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setSaveError(data.error || "Error al guardar");
+      return;
+    }
     setSaved(true);
     setEdits({});
     const r = await fetch(`/api/invoices/${id}`);
@@ -143,6 +150,7 @@ export default function InvoiceDetailPage() {
             {saving ? "Guardando..." : "Guardar cambios"}
           </button>
           {saved && <span className="text-sm text-green-600">Guardado</span>}
+          {saveError && <span className="text-sm text-red-600">{saveError}</span>}
         </div>
       </main>
     </div>

@@ -87,7 +87,7 @@ export default function UploadPage() {
               <div>
                 <p className="text-gray-600 font-medium">Arrastra tu factura aquí</p>
                 <p className="text-sm text-gray-400 mt-1">o haz clic para seleccionar</p>
-                <p className="text-xs text-gray-400 mt-2">PDF, JPG o PNG · máx 20 MB</p>
+                <p className="text-xs text-gray-400 mt-2">PDF, JPG o PNG · máx 4 MB</p>
               </div>
             )}
           </div>

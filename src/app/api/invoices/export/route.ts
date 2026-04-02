@@ -18,11 +18,12 @@ export async function GET(req: NextRequest) {
 
   if (format === "csv") {
     const headers = ["id", "fileName", "status", "issuer", "taxId", "date", "total", "tax", "subtotal", "currency", "concept", "createdAt"];
+    const sanitizeCsv = (str: string) => /^[=+@\-]/.test(str) ? `'${str}` : str;
     const rows = invoices.map((inv) =>
       headers.map((h) => {
         const val = (inv as Record<string, unknown>)[h];
         if (val == null) return "";
-        const str = String(val);
+        const str = sanitizeCsv(String(val));
         return str.includes(",") || str.includes('"') || str.includes("\n")
           ? `"${str.replace(/"/g, '""')}"`
           : str;
